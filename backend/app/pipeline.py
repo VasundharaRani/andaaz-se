@@ -66,11 +66,16 @@ def extract_recipe(transcript: str) -> StructuredRecipe:
         "Convert the timestamped Hindi/Hinglish cooking video transcript into a clean, "
         "chronological StructuredRecipe.\n"
         "Rules:\n"
-        "1. Skip intro hooks, greetings, likes/subscribes, and outro chatter.\n"
-        "2. Write every `hinglish_cue` in Romanised Hinglish (Latin script, e.g. 'mast se gajar lene hain'), NEVER Devanagari.\n"
+        "1. Skip ONLY pure intro hooks, greetings, likes/subscribes, and sign-off chatter. NEVER drop the final cooking or garnishing action (e.g., adding dry fruits, nuts, coriander, cardamom, or serving tips)—always keep it as the final step even if the cook says 'ready hai' right after.\n"
+        "2. For every step, write `hinglish_cue` as a direct 1-to-1 Romanised Hinglish mirror of `instruction_en` (Latin script, NEVER Devanagari). Every single ingredient and action present in `instruction_en` MUST also appear in `hinglish_cue`.\n"
+        "   Example:\n"
+        "   - instruction_en: 'Peel the fresh carrots, grate them, and boil the milk on the side.'\n"
+        "   - hinglish_cue: 'Fresh gajar ko peel karke grate kar lo, aur side mein milk ko boil hone rakh do.'\n"
         "3. Standardize vague 'andaaz' quantities (e.g., 'thoda sa', 'ek chutki', 'swaad anusaar') into concrete measurements in `inferred_measurements` and `ingredients`.\n"
         "4. Leave `inferred_measurements` as an empty list if a step has no quantity (e.g. just peeling or stirring).\n"
-        "5. Include a brief, practical `visual_cue` explaining how the food should look before moving to the next step."
+        "5. Include a brief, practical `visual_cue` explaining how the food should look before moving to the next step.\n"
+        "6. Break the recipe into granular, single-stage steps (typically 4–6 steps for a short reel). Put prep, sautéing/cooking, adding key ingredients (like mawa, sugar, or cardamom powder), and final mixing/garnishing into separate chronological steps rather than merging them.\n"
+        "7. Auto-correct obvious speech-to-text phonetic errors in Hindi/Hinglish (e.g., 'कादिम्म पाव्टर' = cardamom powder, 'मिल्क रडीूज' = milk reduces, 'गीख' = ghee)."
     )
 
     agent = Agent(

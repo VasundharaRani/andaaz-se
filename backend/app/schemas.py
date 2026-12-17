@@ -5,10 +5,12 @@ class RecipeStep(BaseModel):
     start_sec: float = Field(description="Start timestamp in seconds from the transcript.")
     end_sec: float = Field(description="End timestamp in seconds from the transcript.")
     instruction_en: str = Field(
-        description="Clear, concise English cooking instruction for a first-timer."
+        description="Complete, clear English cooking instruction for a first-timer."
     )
     hinglish_cue: str = Field(
-        description="Short Romanised Hinglish (Latin script, NOT Devanagari) phrase summarizing what the cook said for this step."
+        description="A sentence-for-sentence Romanised Hinglish (Latin script, NOT Devanagari) "
+            "equivalent of `instruction_en`. Must contain the exact same number of actions "
+            "and ingredients as `instruction_en`—never summarize or drop a clause."
     )
     visual_cue: str = Field(
         default="",
