@@ -1,0 +1,23 @@
+# Environment & secrets
+.env
+*.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Node / React
+node_modules/
+frontend/dist/
+
+# Test media
+*.mp4
+*.m4a
+*.mp3
+*.wav
+
+# OS / Editor
+.DS_Store
+.vscode/
