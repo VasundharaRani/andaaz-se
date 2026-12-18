@@ -19,7 +19,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8000";
 
 function formatTime(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
