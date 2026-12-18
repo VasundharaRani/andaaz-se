@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI,File,HTTPException,UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.vision_fallback import extract_recipe_from_frames
 from app.pipeline import extract_keyframe,extract_recipe,transcribe_video
 from app.s3_service import (
     get_presigned_url,
@@ -57,6 +57,14 @@ def get_recipe(recipe_id: str) -> RecipeResponse:
         raise HTTPException(status_code=404, detail="Recipe not found")
     return _hydrate_urls(recipe_id, data)
 
+COOKING_KEYWORDS = {
+    "add", "mix", "boil", "fry", "cook", "heat", "pour", "stir", "chop", "cut",
+    "peel", "grate", "cup", "spoon", "tbsp", "tsp", "salt", "namak", "tel", "oil",
+    "ghee", "butter", "milk", "doodh", "water", "paani", "masala", "sugar", "cheeni",
+    "minute", "min", "flame", "gas", "pan", "kadai", "daal", "daalo", "dalo",
+    "karo", "lo", "pakao", "bhoon", "thoda", "swad",
+}
+
 @app.post("/api/recipes/analyze", response_model=RecipeResponse)
 async def analyze_video(file: UploadFile = File(...)) -> RecipeResponse:
     if not file.filename or not file.filename.lower().endswith((".mp4", ".mov", ".mkv", ".webm")):
@@ -75,12 +83,24 @@ async def analyze_video(file: UploadFile = File(...)) -> RecipeResponse:
 
         # 2. Transcribe with faster-whisper
         _, transcript = transcribe_video(str(tmp_video))
-        if not transcript.strip():
-            raise HTTPException(status_code=422, detail="Could not detect any speech in the uploaded video.")
+        transcript_text = transcript.strip()
+        has_cooking_signal = any(kw in transcript_text.lower() for kw in COOKING_KEYWORDS)
 
-        # 3. Extract structured recipe via Strands Agent + Gemini
-        structured_recipe = extract_recipe(transcript)
-        recipe_dict = structured_recipe.model_dump()
+        # 3. Extract structured recipe (Vision fallback if silent/music-only)
+        if not transcript_text or len(transcript_text.split()) < 15 or not has_cooking_signal:
+            print(
+                f"[Andaaz Se] Silent or non-recipe audio ({len(transcript_text.split())} words). "
+                "Switching to Gemini Vision fallback..."
+            )
+            structured_recipe = extract_recipe_from_frames(str(tmp_video))
+        else:
+            structured_recipe = extract_recipe(transcript)
+
+        recipe_dict = (
+            structured_recipe.model_dump()
+            if hasattr(structured_recipe, "model_dump")
+            else structured_recipe
+        )
 
         # 4. Extract midpoint keyframe thumbnail per step and upload to S3
         for step in recipe_dict["steps"]:
