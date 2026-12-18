@@ -11,8 +11,10 @@ import {
   Upload,
   Users,
   X,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  UtensilsCrossed,
 } from "lucide-react";
 
 const API_BASE = "http://127.0.0.1:8000";
@@ -69,6 +71,24 @@ export default function App() {
 
   const videoRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  const [videoDuration, setVideoDuration] = useState(0);
+  const stepRefs = useRef({});
+
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const currentSummary = summaries.find((s) => s.recipe_id === selectedId);
 
   async function fetchRecipeList(selectAfter = true) {
     setLoadingList(true);
@@ -128,6 +148,25 @@ export default function App() {
   }, [steps, currentTime]);
 
   const activeStep = activeStepIndex >= 0 ? steps[activeStepIndex] : null;
+
+  // Smoothly scroll the active step card into view as the video plays
+  useEffect(() => {
+    if (!activeStep || cookModeOpen) return;
+    const el = stepRefs.current[activeStep.step_number];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeStep?.step_number, cookModeOpen]);
+
+  // Compute ingredient prep progress (using your actual state names)
+  const totalIngredients = activeData?.recipe?.ingredients?.length || 0;
+  const checkedCount = Object.values(checkedItems).filter(Boolean).length;
+  const prepPercent =
+    totalIngredients > 0 ? Math.round((checkedCount / totalIngredients) * 100) : 0;
+
+  // Fallback video duration from the final step if metadata hasn't loaded yet
+  const effectiveDuration =
+    videoDuration || (steps.length > 0 ? steps[steps.length - 1].end_sec : 0);
 
   const isBeforeFirstStep =
     steps.length > 0 && currentTime < steps[0].start_sec;
@@ -221,19 +260,64 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
-            {summaries.length > 0 && (
-              <select
-                className="recipe-select"
-                value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                aria-label="Recent recipes"
-              >
-                {summaries.map((item) => (
-                  <option key={item.recipe_id} value={item.recipe_id}>
-                    {item.dish_name} ({item.step_count} steps)
-                  </option>
-                ))}
-              </select>
+          {summaries.length > 0 && (
+              <div className="custom-dropdown" ref={dropdownRef}>
+                <button
+                  type="button"
+                  className={`dropdown-trigger ${menuOpen ? "open" : ""}`}
+                  onClick={() => setMenuOpen((o) => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={menuOpen}
+                >
+                  <UtensilsCrossed size={15} className="dropdown-icon" />
+                  <span className="dropdown-label">
+                    {currentSummary
+                      ? currentSummary.dish_name
+                      : "Select recipe"}
+                  </span>
+                  {currentSummary && (
+                    <span className="dropdown-count">
+                      {currentSummary.step_count} steps
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={15}
+                    className={`dropdown-chevron ${menuOpen ? "rotated" : ""}`}
+                  />
+                </button>
+
+                {menuOpen && (
+                  <div className="dropdown-menu" role="listbox">
+                    <div className="dropdown-menu-header">Saved Recipes</div>
+                    {summaries.map((item) => {
+                      const isActive = item.recipe_id === selectedId;
+                      return (
+                        <button
+                          key={item.recipe_id}
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          className={`dropdown-item ${isActive ? "active" : ""}`}
+                          onClick={() => {
+                            setSelectedId(item.recipe_id);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <div className="dropdown-item-text">
+                            <span className="dropdown-item-title">
+                              {item.dish_name}
+                            </span>
+                            <span className="dropdown-item-sub">
+                              {item.step_count} steps
+                            </span>
+                          </div>
+                          {isActive && <Check size={15} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
 
             <input
@@ -299,7 +383,56 @@ export default function App() {
               src={activeData.video_url}
               controls
               onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration || 0)}
             />
+            {effectiveDuration > 0 && steps.length > 0 && (
+              <div className="chapter-bar" aria-label="Recipe video chapters">
+                <div className="chapter-track">
+                  {/* Skipped intro segment */}
+                  {steps[0].start_sec > 0.5 && (
+                    <button
+                      type="button"
+                      className="chapter-segment intro"
+                      style={{
+                        width: `${(steps[0].start_sec / effectiveDuration) * 100}%`,
+                      }}
+                      title={`Intro (00:00 – ${formatTime(steps[0].start_sec)})`}
+                      onClick={() => handleSeek(0)}
+                    />
+                  )}
+
+                  {/* Clickable step segments */}
+                  {steps.map((step) => {
+                    const segWidth = Math.max(
+                      ((step.end_sec - step.start_sec) / effectiveDuration) * 100,
+                      2
+                    );
+                    const isActive = activeStep?.step_number === step.step_number;
+                    const isPast = currentTime >= step.end_sec;
+                    return (
+                      <button
+                        key={step.step_number}
+                        type="button"
+                        className={`chapter-segment step ${isActive ? "active" : ""} ${
+                          isPast ? "past" : ""
+                        }`}
+                        style={{ width: `${segWidth}%` }}
+                        title={`Step ${step.step_number}: ${formatTime(
+                          step.start_sec
+                        )} – ${formatTime(step.end_sec)}`}
+                        onClick={() => handleSeek(step.start_sec)}
+                      >
+                        <span className="chapter-tooltip">S{step.step_number}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="chapter-legend">
+                  <span className="legend-dot intro" /> Intro skipped
+                  <span className="legend-dot step" /> Steps 1–{steps.length} (click to jump)
+                </div>
+              </div>
+            )}
             <div className="caption-bar">
               <div className="caption-header">
                 <span className="caption-label">
@@ -434,7 +567,17 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
+                <div className="prep-progress">
+                  <div className="prep-progress-track">
+                    <div
+                      className="prep-progress-fill"
+                      style={{ width: `${prepPercent}%` }}
+                    />
+                  </div>
+                  <span className="prep-progress-text">
+                    {checkedCount} of {totalIngredients} prepped
+                  </span>
+                </div>      
                 <ul className="ingredients-grid">
                   {scaledIngredients.map((item, idx) => (
                     <li
@@ -456,58 +599,75 @@ export default function App() {
               </div>
             </div>
 
-            <div className="steps-list">
-              {steps.map((step, idx) => (
-                <article
-                  key={step.step_number}
-                  className={`card step-card ${
-                    idx === activeStepIndex ? "active" : ""
-                  }`}
-                  onClick={() => handleSeek(step.start_sec)}
-                >
-                  {step.thumbnail_url ? (
-                    <img
-                      className="step-thumb"
-                      src={step.thumbnail_url}
-                      alt={`Step ${step.step_number}`}
-                    />
-                  ) : (
-                    <div className="step-thumb" />
-                  )}
+            <div className="timeline-list">
+              {steps.map((step, idx) => {
+                const isActive = idx === activeStepIndex;
+                const isPast = currentTime >= step.end_sec;
 
-                  <div className="step-content">
-                    <div className="step-top">
-                      <span className="step-badge">
-                        Step {step.step_number}
-                      </span>
-                      <span className="timestamp-pill">
-                        <Play size={11} /> {formatTime(step.start_sec)} →{" "}
-                        {formatTime(step.end_sec)}
-                      </span>
+                return (
+                  <div
+                    key={step.step_number}
+                    className={`timeline-item ${isActive ? "active" : ""} ${
+                      isPast ? "past" : ""
+                    }`}
+                    ref={(el) => {
+                      stepRefs.current[step.step_number] = el;
+                    }}
+                  >
+                    <div className="timeline-rail" aria-hidden="true">
+                      <span className="timeline-node">{step.step_number}</span>
+                      <span className="timeline-line" />
                     </div>
 
-                    <p className="step-instruction">{step.instruction_en}</p>
+                    <article
+                      className={`card step-card ${isActive ? "active" : ""}`}
+                      onClick={() => handleSeek(step.start_sec)}
+                    >
+                      {step.thumbnail_url ? (
+                        <img
+                          className="step-thumb"
+                          src={step.thumbnail_url}
+                          alt={`Step ${step.step_number}`}
+                        />
+                      ) : (
+                        <div className="step-thumb" />
+                      )}
 
-                    {step.visual_cue && (
-                      <div className="visual-cue">
-                        <Eye size={14} />
-                        <span>{step.visual_cue}</span>
+                      <div className="step-content">
+                        <div className="step-top">
+                          <span className="step-badge">
+                            Step {step.step_number}
+                          </span>
+                          <span className="timestamp-pill">
+                            <Play size={11} /> {formatTime(step.start_sec)} →{" "}
+                            {formatTime(step.end_sec)}
+                          </span>
+                        </div>
+
+                        <p className="step-instruction">{step.instruction_en}</p>
+
+                        {step.visual_cue && (
+                          <div className="visual-cue">
+                            <Eye size={14} />
+                            <span>{step.visual_cue}</span>
+                          </div>
+                        )}
+
+                        <div className="andaaz-row">
+                          <span className="hinglish-pill">
+                            “{step.hinglish_cue}”
+                          </span>
+                          {step.inferred_measurements?.map((m, i) => (
+                            <span key={i} className="measure-pill">
+                              {m}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    )}
-
-                    <div className="andaaz-row">
-                      <span className="hinglish-pill">
-                        “{step.hinglish_cue}”
-                      </span>
-                      {step.inferred_measurements?.map((m, i) => (
-                        <span key={i} className="measure-pill">
-                          {m}
-                        </span>
-                      ))}
-                    </div>
+                    </article>
                   </div>
-                </article>
-              ))}
+                );
+              })}
             </div>
           </section>
         </main>
