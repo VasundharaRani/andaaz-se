@@ -76,6 +76,7 @@ def extract_recipe(transcript: str) -> StructuredRecipe:
         "5. Include a brief, practical `visual_cue` explaining how the food should look before moving to the next step.\n"
         "6. Break the recipe into granular, single-stage steps (typically 4–6 steps for a short reel). Put prep, sautéing/cooking, adding key ingredients (like mawa, sugar, or cardamom powder), and final mixing/garnishing into separate chronological steps rather than merging them.\n"
         "7. Auto-correct obvious speech-to-text phonetic errors in Hindi/Hinglish (e.g., 'कादिम्म पाव्टर' = cardamom powder, 'मिल्क रडीूज' = milk reduces, 'गीख' = ghee)."
+        "8. If the transcript contains ONLY song lyrics, background music hallucinations, or non-cooking chatter with no actual recipe instructions, return an empty `steps` list (`[]`) and an empty `ingredients` list (`[]`)."
     )
 
     agent = Agent(

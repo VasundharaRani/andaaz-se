@@ -84,17 +84,20 @@ async def analyze_video(file: UploadFile = File(...)) -> RecipeResponse:
         # 2. Transcribe with faster-whisper
         _, transcript = transcribe_video(str(tmp_video))
         transcript_text = transcript.strip()
-        has_cooking_signal = any(kw in transcript_text.lower() for kw in COOKING_KEYWORDS)
+        word_count = len(transcript_text.split())
 
         # 3. Extract structured recipe (Vision fallback if silent/music-only)
-        if not transcript_text or len(transcript_text.split()) < 15 or not has_cooking_signal:
+        if word_count<15:
             print(
-                f"[Andaaz Se] Silent or non-recipe audio ({len(transcript_text.split())} words). "
+                f"[Andaaz Se] Silent or non-recipe audio ({word_count} words). "
                 "Switching to Gemini Vision fallback..."
             )
             structured_recipe = extract_recipe_from_frames(str(tmp_video))
         else:
             structured_recipe = extract_recipe(transcript)
+            if not structured_recipe.steps:
+                print("[Andaaz Se] Non-recipe transcript (e.g., song lyrics). Switching to Gemini Vision fallback...")
+                structured_recipe = extract_recipe_from_frames(str(tmp_video))
 
         recipe_dict = (
             structured_recipe.model_dump()

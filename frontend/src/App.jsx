@@ -378,10 +378,12 @@ export default function App() {
           {/* Left: Video Player + Live EN/Hinglish Caption Bar */}
           <section className="card video-column">
             <video
+              key={activeData.recipe_id}
               ref={videoRef}
               className="video-player"
               src={activeData.video_url}
               controls
+              preload="auto"
               onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
               onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration || 0)}
             />
