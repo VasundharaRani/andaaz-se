@@ -14,6 +14,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Mic,
+  MicOff,
   UtensilsCrossed,
 } from "lucide-react";
 
@@ -68,6 +70,7 @@ export default function App() {
 
   const [cookModeOpen, setCookModeOpen] = useState(false);
   const [cookStepIdx, setCookStepIdx] = useState(0);
+  const [voiceActive, setVoiceActive] = useState(false);
 
   const videoRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -158,6 +161,46 @@ export default function App() {
     }
   }, [activeStep?.step_number, cookModeOpen]);
 
+  // Hands-free voice control inside Cook Mode (Chrome / Edge)
+  useEffect(() => {
+    if (!cookModeOpen || !voiceActive) return;
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = "en-IN";
+
+    recognition.onresult = (event) => {
+      const cmd = event.results[event.results.length - 1][0].transcript
+        .trim()
+        .toLowerCase();
+
+      if (cmd.includes("next") || cmd.includes("aage")) {
+        setCookStepIdx((i) => Math.min(i + 1, steps.length - 1));
+      } else if (
+        cmd.includes("back") ||
+        cmd.includes("previous") ||
+        cmd.includes("peeche")
+      ) {
+        setCookStepIdx((i) => Math.max(i - 1, 0));
+      } else if (cmd.includes("exit") || cmd.includes("close")) {
+        closeCookMode();
+        setVoiceActive(false);
+      }
+    };
+
+    recognition.onerror = () => setVoiceActive(false);
+    recognition.start();
+
+    return () => {
+      recognition.stop();
+    };
+  }, [cookModeOpen, voiceActive, steps.length]);
+
   // Compute ingredient prep progress (using your actual state names)
   const totalIngredients = activeData?.recipe?.ingredients?.length || 0;
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
@@ -246,6 +289,11 @@ export default function App() {
 
   function toggleIngredient(idx) {
     setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }
+
+  function closeCookMode() {
+    setCookModeOpen(false);
+    setVoiceActive(false);
   }
 
   const cookStep = steps[cookStepIdx];
@@ -677,7 +725,7 @@ export default function App() {
 
       {/* Hands-Free Cook Mode Modal */}
       {cookModeOpen && cookStep && (
-        <div className="cook-overlay" onClick={() => setCookModeOpen(false)}>
+        <div className="cook-overlay" onClick={() => closeCookMode()}>
           <div className="cook-card" onClick={(e) => e.stopPropagation()}>
             <div className="cook-header">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -686,12 +734,24 @@ export default function App() {
                   Cook Mode · Step {cookStep.step_number} of {steps.length}
                 </strong>
               </div>
-              <button
-                className="btn btn-secondary"
-                onClick={() => setCookModeOpen(false)}
-              >
-                <X size={16} /> Close
-              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className={`btn ${voiceActive ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setVoiceActive((v) => !v)}
+                >
+                  {voiceActive ? <Mic size={16} /> : <MicOff size={16} />}
+                  {voiceActive ? "Listening…" : "Voice"}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    closeCookMode()
+                  }}
+                >
+                  <X size={16} /> Close
+                </button>
+              </div>
             </div>
             <div className="cook-progress-track">
               <div
