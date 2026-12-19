@@ -4,6 +4,8 @@
 
 Built solo for **WeMakeDevs AWS Winter Hacks 2026**.
 
+**Live Demo:** https://andaaz-se.duckdns.org *(Use Chrome/Edge for voice control)*
+
 ## The Problem
 Following Indian cooking reels in the kitchen is frustrating:
 - Recipes switch between **Hindi, Hinglish, and English** with fast cuts and intro/outro chatter.
@@ -27,7 +29,7 @@ Following Indian cooking reels in the kitchen is frustrating:
 ## Tech Stack
 - **Frontend:** React (Vite), Lucide Icons, Web Speech API
 - **Backend:** FastAPI, Pydantic, `faster-whisper`, `ffmpeg`, Strands Agents, `google-genai`
-- **Cloud:** AWS S3 (`boto3` + presigned URLs)
+- **Cloud & Deployment:** AWS S3 (`boto3` + presigned URLs), AWS EC2 (Ubuntu 24.04), IAM Role for S3 auth, Nginx, Certbot (HTTPS via DuckDNS)
 
 ## Engineering Notes / What Broke & How I Fixed It
 - **Brittle keyword fallbacks:** Checking for words like *"salt"* or *"pan"* failed on Devanagari Hindi transcripts and song lyrics. Replaced it with word-count (`< 15` words) and empty-steps validation before triggering Vision fallback.
@@ -36,14 +38,17 @@ Following Indian cooking reels in the kitchen is frustrating:
 ## Local Setup
 
 ### Backend
+> **Prerequisite:** Install `ffmpeg` on your system first (e.g., `sudo apt install -y ffmpeg` on Ubuntu/Debian).
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# Add AWS credentials, S3_BUCKET_NAME, and GEMINI_API_KEY to .env
+# Add S3_BUCKET_NAME, GEMINI_API_KEY, and AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) to .env
 uvicorn app.main:app --reload
-
 ```
+
+*Note on AWS Authentication:* For local runs, provide `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `backend/.env`. On EC2 deployment, omit static keys and attach an IAM role (`AmazonS3FullAccess`) to the instance instead.
+
 ### Frontend
 ```bash
 cd frontend
